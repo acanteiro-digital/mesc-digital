@@ -5,6 +5,7 @@ import "@fontsource/alegreya-sans/500.css";
 import "@fontsource/alegreya-sans/700.css";
 import "./style.css";
 import { deISO, diaLiturgico, paraISO, type Celebracao, type DiaLiturgico } from "./calendario";
+import { preparacao, type Item } from "./credencia";
 import { formularios, lecionario, oracoesEucaristicas, type Formulario, type Pagina } from "./missal";
 
 const app = document.getElementById("app")!;
@@ -29,29 +30,36 @@ function dataValida(iso: string): boolean {
   return ano >= PRIMEIRO_ANO && ano <= ULTIMO_ANO && paraISO(deISO(iso)) === iso;
 }
 
-function dataDoEndereco(): string {
-  const iso = location.hash.slice(1);
-  return dataValida(iso) ? iso : hoje();
+type Tela = "missa" | "credencia";
+
+/** O endereço guarda a tela e a data: #2026-12-25, #credencia ou #credencia-2026-12-25. */
+function lerEndereco(): { tela: Tela; data: string } {
+  const [, credencia, iso = ""] = /^#?(credencia)?-?(.*)$/.exec(location.hash) ?? [];
+  return { tela: credencia ? "credencia" : "missa", data: dataValida(iso) ? iso : hoje() };
+}
+function endereco(tela: Tela, iso: string): string {
+  const partes = [tela === "credencia" && "credencia", iso !== hoje() && iso].filter(Boolean);
+  return partes.length > 0 ? `#${partes.join("-")}` : location.pathname;
 }
 
-let data = dataDoEndereco();
+let { tela, data } = lerEndereco();
 
-const chave = (iso: string) => `escolhas:${iso}`;
-function lerEscolhas(iso: string): Escolhas {
+function ler<T>(chave: string, padrao: T): T {
   try {
-    return JSON.parse(localStorage.getItem(chave(iso)) ?? "{}") as Escolhas;
+    return (JSON.parse(localStorage.getItem(chave) ?? "null") as T | null) ?? padrao;
   } catch {
-    return {};
+    return padrao;
   }
 }
-function guardar(iso: string, e: Escolhas) {
+function guardar(chave: string, valor: object) {
   try {
-    if (Object.keys(e).length === 0) localStorage.removeItem(chave(iso));
-    else localStorage.setItem(chave(iso), JSON.stringify(e));
+    if (Object.keys(valor).length === 0) localStorage.removeItem(chave);
+    else localStorage.setItem(chave, JSON.stringify(valor));
   } catch {
-    // Sem armazenamento (aba anônima): a escolha vale só até recarregar.
+    // Sem armazenamento (aba anônima): vale só até recarregar.
   }
 }
+const lerEscolhas = (iso: string) => ler<Escolhas>(`escolhas:${iso}`, {});
 let escolhas = lerEscolhas(data);
 
 type Filho = Node | string | null | false | undefined;
@@ -90,14 +98,22 @@ function irPara(iso: string) {
   if (!dataValida(iso)) return;
   data = iso;
   escolhas = lerEscolhas(iso);
-  history.replaceState(null, "", iso === hoje() ? location.pathname : `#${iso}`);
+  history.replaceState(null, "", endereco(tela, iso));
   desenhar();
+}
+
+function abrirTela(nova: Tela) {
+  tela = nova;
+  history.pushState(null, "", endereco(tela, data));
+  desenhar();
+  scrollTo(0, 0);
+  document.getElementById(`tela-${nova}`)?.focus();
 }
 
 function escolher(mudanca: Partial<Escolhas>) {
   escolhas = { ...escolhas, ...mudanca };
   for (const k of Object.keys(escolhas) as (keyof Escolhas)[]) if (escolhas[k] === undefined) delete escolhas[k];
-  guardar(data, escolhas);
+  guardar(`escolhas:${data}`, escolhas);
   const foco = document.activeElement?.id;
   desenhar();
   if (foco) document.getElementById(foco)?.focus();
@@ -288,6 +304,125 @@ function navegacao(): HTMLElement {
   );
 }
 
+function telas(): HTMLElement {
+  const aba = (valor: Tela, nome: string) =>
+    h("button", { type: "button", id: `tela-${valor}`, "aria-current": tela === valor ? "page" : false, click: () => tela !== valor && abrirTela(valor) }, nome);
+  return h("nav", { class: "telas", "aria-label": "Telas" }, aba("missa", "Missal"), aba("credencia", "Credência"));
+}
+
+/** Itens da paróquia, que valem para todos os dias. */
+const ITENS_PROPRIOS = "credencia-itens";
+let itensProprios = ler<Item[]>(ITENS_PROPRIOS, []);
+
+function credencia(celebracao: Celebracao, form: Formulario, dia: DiaLiturgico): HTMLElement {
+  const { grupos, notas } = preparacao(celebracao, form, dia);
+  const chave = `credencia:${data}:${celebracao.id}:${form.nome}`;
+  let marcados = new Set(ler<string[]>(chave, []));
+  const precisos = () => [...grupos.flatMap((g) => g.itens.filter((x) => !x.se)), ...itensProprios];
+
+  const situacao = h("p", { role: "status" });
+  const contar = () => {
+    const itens = precisos();
+    const faltam = itens.filter((x) => !marcados.has(x.id)).length;
+    situacao.textContent = faltam === 0 ? "Tudo pronto." : `${faltam === 1 ? "Falta" : "Faltam"} ${faltam} de ${itens.length}`;
+  };
+  const marcar = (id: string, sim: boolean) => {
+    if (sim) marcados.add(id);
+    else marcados.delete(id);
+    guardar(chave, [...marcados]);
+    contar();
+  };
+
+  const linha = (x: Item, remover?: () => void) =>
+    h(
+      "li",
+      {},
+      h(
+        "label",
+        {},
+        h("input", { type: "checkbox", checked: marcados.has(x.id), change: (e) => marcar(x.id, (e.target as HTMLInputElement).checked) }),
+        h("span", {}, x.se ? h("em", {}, `${x.se}:`) : null, x.nome, x.detalhe ? h("small", {}, x.detalhe) : null),
+      ),
+      remover ? h("button", { type: "button", class: "remover", "aria-label": `Remover ${x.nome}`, click: remover }, "Remover") : null,
+    );
+
+  const daParoquia = h("ul", { class: "lista" });
+  const mudarProprios = (itens: Item[]) => {
+    itensProprios = itens;
+    guardar(ITENS_PROPRIOS, itens);
+    desenharProprios();
+    contar();
+  };
+  const desenharProprios = () =>
+    daParoquia.replaceChildren(
+      ...itensProprios.map((x) =>
+        linha(x, () => {
+          mudarProprios(itensProprios.filter((y) => y.id !== x.id));
+          campo.focus();
+        }),
+      ),
+    );
+  const campo = h("input", { type: "text", id: "novo-item", maxlength: "80", autocomplete: "off" }) as HTMLInputElement;
+  const incluir = (e: Event) => {
+    e.preventDefault();
+    const nome = campo.value.trim();
+    if (!nome) return;
+    campo.value = "";
+    mudarProprios([...itensProprios, { id: `proprio-${Date.now()}`, nome }]);
+  };
+
+  desenharProprios();
+  contar();
+
+  return h(
+    "main",
+    { class: "credencia" },
+    h(
+      "div",
+      { class: "situacao" },
+      situacao,
+      h(
+        "button",
+        {
+          type: "button",
+          id: "desmarcar",
+          click: () => {
+            marcados = new Set();
+            guardar(chave, []);
+            for (const caixa of document.querySelectorAll<HTMLInputElement>(".lista input")) caixa.checked = false;
+            contar();
+          },
+        },
+        "Desmarcar tudo",
+      ),
+    ),
+    ...notas.map((t) => h("p", { class: "rubrica" }, t)),
+    ...grupos.map((g) =>
+      h(
+        "section",
+        { class: "grupo" },
+        h("h2", {}, g.titulo),
+        g.fonte ? h("p", { class: "fonte" }, `Missal, ${g.fonte}`) : null,
+        h("ul", { class: "lista" }, ...g.itens.map((x) => linha(x))),
+      ),
+    ),
+    h(
+      "section",
+      { class: "grupo" },
+      h("h2", {}, "Da sua paróquia"),
+      h("p", { class: "fonte" }, "O que você incluir aparece em todos os dias, só neste aparelho."),
+      daParoquia,
+      h(
+        "form",
+        { class: "incluir", submit: incluir },
+        h("label", { for: "novo-item" }, "Novo item"),
+        campo,
+        h("button", { type: "submit" }, "Incluir"),
+      ),
+    ),
+  );
+}
+
 function desenhar() {
   const dia = diaLiturgico(data);
   const celebracoes = [dia.principal, ...dia.opcoes];
@@ -298,7 +433,7 @@ function desenhar() {
   const temMissa = form.prefacios.length > 0;
 
   document.documentElement.dataset.cor = celebracao.cor;
-  document.title = `${celebracao.nome} | Mesc-digital`;
+  document.title = `${tela === "credencia" ? "Credência: " : ""}${celebracao.nome} | Mesc-digital`;
 
   const limpa = { prefacio: undefined, oracao: undefined, bencao: undefined };
 
@@ -306,6 +441,7 @@ function desenhar() {
     h(
       "header",
       {},
+      telas(),
       navegacao(),
       h("p", { class: "data" }, porExtenso(data)),
       h("h1", {}, celebracao.nome),
@@ -337,14 +473,14 @@ function desenhar() {
           )
         : null,
     ),
-    h(
+    tela === "credencia" ? credencia(celebracao, form, dia) : h(
       "main",
       {},
       roteiro(fitas(form, dia)),
       h(
         "section",
         { class: "folha" },
-        h("h2", {}, "Nesta Missa"),
+        h("h2", {}, temMissa ? "Nesta Missa" : "Nesta celebração"),
         h(
           "dl",
           {},
@@ -397,5 +533,11 @@ function desenhar() {
   );
 }
 
-addEventListener("hashchange", () => irPara(dataDoEndereco()));
+function seguirEndereco() {
+  const novo = lerEndereco();
+  tela = novo.tela;
+  irPara(novo.data);
+}
+addEventListener("hashchange", seguirEndereco);
+addEventListener("popstate", seguirEndereco);
 desenhar();

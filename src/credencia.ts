@@ -157,7 +157,6 @@ export function preparacao(c: Celebracao, form: Formulario, dia: DiaLiturgico): 
   const sacrarioVazio = vigilia || form.nome === "Ceia do Senhor";
   const festiva = dia.diaDaSemana === 0 || c.grau === "solenidade" || c.grau === "domingo" || c.grau === "triduo";
   const jaTem = (id: string) => especial?.itens.some((x) => x.id === id) ?? false;
-  const corVeu = c.cor === "branco" ? "Branco." : `${c.cor.charAt(0).toUpperCase()}${c.cor.slice(1)} ou branco.`;
 
   // Rubricas da Quinta-feira Santa, n. 7, p. 246.
   const sineta = vigilia
@@ -173,9 +172,6 @@ export function preparacao(c: Celebracao, form: Formulario, dia: DiaLiturgico): 
     i("galhetas", "Galhetas com vinho e água"),
     i("lavabo", "Jarra, bacia e toalha"),
     i("sineta", "Sineta", sineta),
-    seFor("Se for usar", i("veu", "Véu do cálice", corVeu)),
-    seFor("Se for usar", i("pala", "Pala")),
-    seFor("Se for usar", i("patena-comunhao", "Patena para a comunhão dos fiéis")),
     seFor("Se houver concelebrantes ou comunhão nas duas espécies", i("mais-calices", "Cálice maior, ou mais cálices e sanguíneos")),
   ];
   // Aspersão no lugar do Ato Penitencial, Apêndice II, p. 1224.

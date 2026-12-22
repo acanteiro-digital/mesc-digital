@@ -16,7 +16,7 @@ describe("credência", () => {
     const { ids, item } = lista("2026-12-22");
     expect(ids.slice(0, 5)).toEqual(["calice", "ciborio", "galhetas", "lavabo", "sineta"]);
     expect(item("calice")!.sequencia).toEqual(["Cálice", "Sanguíneo", "Patena", "Hóstia magna", "Corporal"]);
-    expect(item("veu")!.detalhe).toBe("Roxo ou branco.");
+    for (const id of ["veu", "pala", "patena-comunhao"]) expect(ids).not.toContain(id);
     expect(item("velas")!.nome).toContain("ao menos duas");
     expect(ids).not.toContain("aspersao");
   });

@@ -341,7 +341,7 @@ function credencia(celebracao: Celebracao, form: Formulario, dia: DiaLiturgico):
         "label",
         {},
         h("input", { type: "checkbox", checked: marcados.has(x.id), change: (e) => marcar(x.id, (e.target as HTMLInputElement).checked) }),
-        h("span", {}, x.se ? h("em", {}, `${x.se}:`) : null, x.nome, x.detalhe ? h("small", {}, x.detalhe) : null),
+        h("span", {}, x.se ? h("em", {}, `${x.se}:`) : null, x.nome, x.sequencia ? h("small", { class: "sequencia" }, ...x.sequencia.map((nome, n) => h("span", {}, `${n + 1}. ${nome}`))) : null, x.detalhe ? h("small", {}, x.detalhe) : null),
       ),
       remover ? h("button", { type: "button", class: "remover", "aria-label": `Remover ${x.nome}`, click: remover }, "Remover") : null,
     );
@@ -402,7 +402,7 @@ function credencia(celebracao: Celebracao, form: Formulario, dia: DiaLiturgico):
         "section",
         { class: "grupo" },
         h("h2", {}, g.titulo),
-        g.fonte ? h("p", { class: "fonte" }, `Missal, ${g.fonte}`) : null,
+        g.fonte ? h("p", { class: "fonte" }, `${g.daParoquia ? "Organização da paróquia e " : ""}Missal, ${g.fonte}`) : null,
         h("ul", { class: "lista" }, ...g.itens.map((x) => linha(x))),
       ),
     ),

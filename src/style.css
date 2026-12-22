@@ -169,3 +169,4 @@ nav.telas button[aria-current="page"] { border-bottom-color: var(--sobre); }
 .incluir { display: grid; grid-template-columns: 1fr auto; gap: 0.35rem 0.5rem; margin-block: 1rem 1.5rem; }
 .incluir label { grid-column: 1 / -1; }
 .incluir input { min-width: 0; min-height: 2.75rem; padding: 0.25rem 0.75rem; border: 1px solid var(--suave); border-radius: 4px; background: var(--papel); }
+.lista .sequencia span { display: block; font-size: 1.1rem; line-height: 1.5; font-variant-numeric: lining-nums tabular-nums; }

@@ -2,15 +2,18 @@
  * O que preparar para a Missa, na credência e fora dela.
  *
  * A lista comum vem dos n. 117 e 118 da Instrução Geral impressa no Missal
- * (p. 37). O que muda em certos dias vem das rubricas do próprio dia.
+ * (p. 37), na organização da Paróquia São Francisco de Assis. O que muda em
+ * certos dias vem das rubricas do próprio dia.
  */
-import type { Celebracao, DiaLiturgico } from "./calendario";
+import type { Celebracao, Cor, DiaLiturgico } from "./calendario";
 import { lecionario, type Formulario } from "./missal";
 
 export interface Item {
   id: string;
   nome: string;
   detalhe?: string;
+  /** Peças que se montam nesta ordem. */
+  sequencia?: string[];
   /** Quando o item só é preciso às vezes: a condição, como "Se houver incenso". */
   se?: string;
 }
@@ -19,6 +22,8 @@ export interface Grupo {
   titulo: string;
   /** De onde vem a lista, no Missal. */
   fonte?: string;
+  /** A lista segue o costume da paróquia, completado pelo Missal. */
+  daParoquia?: boolean;
   itens: Item[];
 }
 
@@ -67,6 +72,9 @@ function paixao(): Preparacao {
     notas: ["Hoje não há Missa: não prepare cálice, pão nem vinho. As hóstias foram consagradas ontem."],
   };
 }
+
+/** Cor da toalha conforme o tempo litúrgico; nos domingos de rosa, segue o roxo do tempo. */
+const COR_TOALHA: Record<Cor, string> = { verde: "verde", roxo: "roxa", rosa: "roxa", branco: "branca", vermelho: "vermelha" };
 
 /** O que só este dia pede. */
 function doDia(c: Celebracao, form: Formulario): Grupo | null {
@@ -151,18 +159,24 @@ export function preparacao(c: Celebracao, form: Formulario, dia: DiaLiturgico): 
   const jaTem = (id: string) => especial?.itens.some((x) => x.id === id) ?? false;
   const corVeu = c.cor === "branco" ? "Branco." : `${c.cor.charAt(0).toUpperCase()}${c.cor.slice(1)} ou branco.`;
 
+  // Rubricas da Quinta-feira Santa, n. 7, p. 246.
+  const sineta = vigilia
+    ? "Volta a tocar no Glória."
+    : form.nome === "Ceia do Senhor"
+      ? "Toca no Glória e depois silencia até o Glória da Vigília Pascal."
+      : undefined;
+  const corTempo = COR_TOALHA[dia.doTempo.cor];
+
   const credencia: Item[] = [
-    i("calice", "Cálice"),
-    i("veu", "Véu do cálice", corVeu),
-    i("corporal", "Corporal"),
-    i("sanguinho", "Sanguinho"),
-    i("patena", "Patena com a hóstia do padre"),
-    i("ciborio", "Cibórios com as hóstias do povo", sacrarioVazio ? undefined : "Veja antes quantas há no sacrário."),
+    { id: "calice", nome: "Cálice montado", sequencia: ["Cálice", "Sanguíneo", "Patena", "Hóstia magna", "Corporal"] },
+    i("ciborio", "Cibórios ou âmbulas com as partículas do povo", sacrarioVazio ? undefined : "Veja antes quantas há no sacrário."),
     i("galhetas", "Galhetas com vinho e água"),
-    i("lavabo", "Jarra, bacia e toalha para lavar as mãos"),
-    i("patena-comunhao", "Patena para a comunhão dos fiéis"),
-    seFor("Se o padre usar", i("pala", "Pala")),
-    seFor("Se houver concelebrantes ou comunhão nas duas espécies", i("mais-calices", "Cálice maior, ou mais cálices e sanguinhos")),
+    i("lavabo", "Jarra, bacia e toalha"),
+    i("sineta", "Sineta", sineta),
+    seFor("Se for usar", i("veu", "Véu do cálice", corVeu)),
+    seFor("Se for usar", i("pala", "Pala")),
+    seFor("Se for usar", i("patena-comunhao", "Patena para a comunhão dos fiéis")),
+    seFor("Se houver concelebrantes ou comunhão nas duas espécies", i("mais-calices", "Cálice maior, ou mais cálices e sanguíneos")),
   ];
   // Aspersão no lugar do Ato Penitencial, Apêndice II, p. 1224.
   if (dia.diaDaSemana === 0 && !especial)
@@ -170,7 +184,7 @@ export function preparacao(c: Celebracao, form: Formulario, dia: DiaLiturgico): 
   if (!jaTem("turibulo")) credencia.push(seFor("Se houver incenso", TURIBULO));
 
   const presbiterio: Item[] = [
-    i("toalha", "Toalha branca no altar"),
+    i("toalha", `Toalha ${corTempo} no altar e no ambão`, corTempo === "branca" ? undefined : "O Missal pede também uma toalha branca no altar."),
     i("velas", festiva ? "Velas acesas: quatro ou seis" : "Velas acesas: ao menos duas", "No altar ou perto dele."),
     i("cruz", "Cruz com a imagem de Cristo", "No altar ou perto dele."),
     i("missal", "Missal com as fitas marcadas", "Junto à cadeira do padre."),
@@ -182,7 +196,7 @@ export function preparacao(c: Celebracao, form: Formulario, dia: DiaLiturgico): 
   return {
     grupos: [
       ...(especial ? [especial] : []),
-      { titulo: "Na credência", fonte: "p. 37", itens: credencia },
+      { titulo: "Na credência", fonte: "p. 37", daParoquia: true, itens: credencia },
       { titulo: "No altar, na cadeira e no ambão", fonte: "p. 37", itens: presbiterio },
     ],
     notas: [

@@ -12,9 +12,10 @@ function lista(iso: string, missa?: string) {
 }
 
 describe("credência", () => {
-  it("Missa comum traz o que pede o n. 118 da Instrução Geral", () => {
+  it("Missa comum segue a organização da paróquia", () => {
     const { ids, item } = lista("2026-12-22");
-    expect(ids).toEqual(expect.arrayContaining(["calice", "corporal", "sanguinho", "patena", "ciborio", "galhetas", "lavabo", "patena-comunhao"]));
+    expect(ids.slice(0, 5)).toEqual(["calice", "ciborio", "galhetas", "lavabo", "sineta"]);
+    expect(item("calice")!.sequencia).toEqual(["Cálice", "Sanguíneo", "Patena", "Hóstia magna", "Corporal"]);
     expect(item("veu")!.detalhe).toBe("Roxo ou branco.");
     expect(item("velas")!.nome).toContain("ao menos duas");
     expect(ids).not.toContain("aspersao");
@@ -26,9 +27,20 @@ describe("credência", () => {
     expect(item("velas")!.nome).toContain("quatro ou seis");
   });
 
+  it.each([
+    ["2026-12-22", "roxa"],
+    ["2026-12-13", "roxa"],
+    ["2026-12-25", "branca"],
+    ["2027-06-22", "verde"],
+    ["2027-03-21", "vermelha"],
+    ["2027-04-10", "branca"],
+  ])("toalha de %s é %s", (iso, cor) => {
+    expect(lista(iso).item("toalha")!.nome).toBe(`Toalha ${cor} no altar e no ambão`);
+  });
+
   it("Sexta-feira Santa não tem cálice, pão nem vinho", () => {
     const { ids } = lista("2027-03-26");
-    for (const id of ["calice", "patena", "ciborio", "galhetas", "velas"]) expect(ids).not.toContain(id);
+    for (const id of ["calice", "patena", "ciborio", "galhetas", "sineta", "velas"]) expect(ids).not.toContain(id);
     expect(ids).toEqual(expect.arrayContaining(["toalha", "corporal", "veu-umeral", "cruz"]));
   });
 
